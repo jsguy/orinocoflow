@@ -11,7 +11,13 @@ import { parse as yamlParse } from "yaml";
 import { z } from "zod";
 var WorkflowNodeSchema = z.object({
   id: z.string(),
-  type: z.string()
+  type: z.string(),
+  /** Abort `ctx.signal` and fail the node with `NodeTimeoutError` after this many ms (per attempt). */
+  timeout_ms: z.number().int().positive().optional(),
+  /** Re-run a failed handler up to this many extra times before failing or routing to `on_error`. */
+  retries: z.number().int().nonnegative().optional(),
+  /** Node to route to when the handler fails (after retries). The error is recorded in `state.__error__`. */
+  on_error: z.string().optional()
 }).passthrough();
 var StandardEdgeSchema = z.object({
   from: z.string(),
@@ -91,6 +97,13 @@ var HandlerError = class extends Error {
     this.nodeId = nodeId;
     this.name = "HandlerError";
     this.cause = cause;
+  }
+};
+var NodeTimeoutError = class extends HandlerError {
+  constructor(nodeId, timeoutMs) {
+    super(nodeId, new Error(`timed out after ${timeoutMs} ms`));
+    this.timeoutMs = timeoutMs;
+    this.name = "NodeTimeoutError";
   }
 };
 var WorkflowCycleError = class extends Error {
@@ -196,6 +209,38 @@ function assertNoInterruptOrSubworkflow(workflow, nodeIds, context) {
     }
   }
 }
+var HANDLER_NODE_FIELDS = ["timeout_ms", "retries", "on_error"];
+function validateNodeFailureOptions(workflow, nodeIds, branchNodes, joinNodes) {
+  for (const n of workflow.nodes) {
+    if (n.type === "interrupt" || n.type === "sub_workflow") {
+      const field = HANDLER_NODE_FIELDS.find((f) => n[f] !== void 0);
+      if (field) {
+        throw new WorkflowConfigurationError(
+          `Node "${n.id}" (${n.type}) cannot set "${field}"; it applies to handler nodes only.`
+        );
+      }
+    }
+    if (n.on_error === void 0) continue;
+    if (!nodeIds.has(n.on_error)) {
+      throw new WorkflowConfigurationError(`Node "${n.id}" has on_error "${n.on_error}", which does not exist.`);
+    }
+    if (n.on_error === n.id) {
+      throw new WorkflowConfigurationError(
+        `Node "${n.id}" cannot route on_error to itself; use "retries" to re-run it.`
+      );
+    }
+    if (branchNodes.has(n.id)) {
+      throw new WorkflowConfigurationError(
+        `Node "${n.id}" is inside a parallel branch and cannot set on_error (the branch must reach its join).`
+      );
+    }
+    if (branchNodes.has(n.on_error) || joinNodes.has(n.on_error)) {
+      throw new WorkflowConfigurationError(
+        `Node "${n.id}" has on_error "${n.on_error}", which is inside a parallel region; route to a node outside it.`
+      );
+    }
+  }
+}
 function validateParallelWorkflow(workflow) {
   const nodeIds = new Set(workflow.nodes.map((n) => n.id));
   const byFrom = /* @__PURE__ */ new Map();
@@ -212,6 +257,7 @@ function validateParallelWorkflow(workflow) {
   }
   const parallelEdges = workflow.edges.filter((e) => e.type === "parallel");
   const joinUsedBy = /* @__PURE__ */ new Map();
+  const everyBranchNode = /* @__PURE__ */ new Set();
   for (const pe of parallelEdges) {
     if (joinUsedBy.has(pe.join)) {
       throw new WorkflowConfigurationError(
@@ -249,6 +295,7 @@ function validateParallelWorkflow(workflow) {
           );
         }
         allBranchNodes.add(id);
+        everyBranchNode.add(id);
       }
       branchChains.push(chain);
     }
@@ -267,6 +314,7 @@ function validateParallelWorkflow(workflow) {
       );
     }
   }
+  validateNodeFailureOptions(workflow, nodeIds, everyBranchNode, new Set(joinUsedBy.keys()));
 }
 
 // src/cli/compile.ts
@@ -474,6 +522,88 @@ function resolveOutgoing(currentNodeId, edges, state, workflowNodes) {
 }
 
 // src/execute.ts
+function newRunId() {
+  const c = globalThis.crypto;
+  if (c?.randomUUID) return c.randomUUID();
+  return `run_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+}
+var FATAL_ERRORS = [
+  WorkflowAbortedError,
+  WorkflowCycleError,
+  SubWorkflowNotFoundError,
+  WorkflowConfigurationError
+];
+function isFatal(err) {
+  return FATAL_ERRORS.some((E) => err instanceof E);
+}
+async function invokeHandlerOnce(handler, node, state, ctxBase, attempt, parentSignals) {
+  const controller = new AbortController();
+  const cleanups = [];
+  let rejectRace;
+  const race = new Promise((_, reject) => {
+    rejectRace = reject;
+  });
+  for (const parent of parentSignals) {
+    const onAbort = () => {
+      controller.abort(new WorkflowAbortedError());
+      rejectRace(new WorkflowAbortedError());
+    };
+    if (parent.aborted) {
+      onAbort();
+      break;
+    }
+    parent.addEventListener("abort", onAbort, { once: true });
+    cleanups.push(() => parent.removeEventListener("abort", onAbort));
+  }
+  const timeoutMs = node.timeout_ms;
+  if (timeoutMs !== void 0 && !controller.signal.aborted) {
+    const timer = setTimeout(() => {
+      const err = new NodeTimeoutError(node.id, timeoutMs);
+      controller.abort(err);
+      rejectRace(err);
+    }, timeoutMs);
+    cleanups.push(() => clearTimeout(timer));
+  }
+  const ctx = { ...ctxBase, signal: controller.signal, attempt };
+  const work = controller.signal.aborted ? race : Promise.resolve().then(() => handler(node, state, ctx));
+  work.catch(() => {
+  });
+  race.catch(() => {
+  });
+  try {
+    return await Promise.race([work, race]);
+  } catch (err) {
+    const reason = controller.signal.aborted ? controller.signal.reason : void 0;
+    if (reason instanceof NodeTimeoutError || reason instanceof WorkflowAbortedError) throw reason;
+    throw err;
+  } finally {
+    for (const fn of cleanups) fn();
+  }
+}
+async function runHandlerNode(handler, node, state, prefixedNodeId, runId, parentSignals, emit) {
+  const maxAttempts = 1 + (node.retries ?? 0);
+  const ctxBase = {
+    runId,
+    nodeId: prefixedNodeId,
+    emit: (data) => emit({ type: "node_log", nodeId: prefixedNodeId, nodeType: node.type, data })
+  };
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const next = await invokeHandlerOnce(handler, node, state, ctxBase, attempt, parentSignals);
+      return { ok: true, state: next };
+    } catch (err) {
+      if (isFatal(err)) throw err;
+      const wrapped = err instanceof HandlerError ? err : new HandlerError(node.id, err);
+      if (attempt >= maxAttempts) return { ok: false, error: wrapped, attempts: attempt };
+      emit({ type: "node_retry", nodeId: prefixedNodeId, nodeType: node.type, attempt, error: wrapped });
+    }
+  }
+}
+function errorInfo(node, error, attempts) {
+  const cause = error instanceof NodeTimeoutError ? error : error.cause;
+  const message = error instanceof NodeTimeoutError ? `timed out after ${error.timeoutMs} ms` : cause instanceof Error ? cause.message : String(cause);
+  return { nodeId: node.id, nodeType: node.type, name: error.name, message, attempts };
+}
 function cloneWorkflowStateForParallel(state) {
   try {
     return structuredClone(state);
@@ -509,6 +639,8 @@ function mergeParallelBranchStates(states, mode, preForkState) {
 }
 async function runBranchUntilJoin(workflow, branchEntry, joinId, branchInitialState, options, emit, forkNodeId, branchNodePrefix, joinNodeIdPrefixed, stepsRef, maxSteps) {
   const { handlers, signal, _parallelSiblingAbort } = options;
+  const runId = options.runId;
+  const parentSignals = [signal, _parallelSiblingAbort].filter((s) => s !== void 0);
   let currentNodeId = branchEntry;
   let currentState = branchInitialState;
   while (currentNodeId !== void 0) {
@@ -557,9 +689,11 @@ async function runBranchUntilJoin(workflow, branchEntry, joinId, branchInitialSt
           new Error(`No handler registered for node type "${node.type}" or id "${node.id}"`)
         );
       }
-      currentState = await handler(node, currentState);
+      const outcome = await runHandlerNode(handler, node, currentState, prefixedNodeId, runId, parentSignals, emit);
+      if (!outcome.ok) throw outcome.error;
+      currentState = outcome.state;
     } catch (err) {
-      if (err instanceof WorkflowAbortedError || err instanceof WorkflowCycleError || err instanceof SubWorkflowNotFoundError || err instanceof WorkflowConfigurationError) {
+      if (isFatal(err)) {
         throw err;
       }
       const wrapped = err instanceof HandlerError ? err : new HandlerError(node.id, err);
@@ -616,13 +750,16 @@ async function _execute(workflow, initialState, options, emit, entryNodeId, step
     parallelMerge = "strict",
     _parallelSiblingAbort
   } = options;
+  const runId = options.runId ?? newRunId();
+  const parentSignals = [signal, _parallelSiblingAbort].filter((s) => s !== void 0);
   const prefix = (id) => _nodeIdPrefix ? `${_nodeIdPrefix}/${id}` : id;
   const workflowStart = Date.now();
   const steps = stepsRef ?? { n: 0 };
   emit({
     type: "workflow_start",
     workflowId: workflow.graph_id,
-    entryPoint: prefix(entryNodeId ?? workflow.entry_point)
+    entryPoint: prefix(entryNodeId ?? workflow.entry_point),
+    runId
   });
   let currentNodeId = entryNodeId ?? workflow.entry_point;
   let currentState = { ...initialState };
@@ -666,6 +803,7 @@ async function _execute(workflow, initialState, options, emit, entryNodeId, step
       state: currentState
     });
     const nodeStart = Date.now();
+    let failure;
     try {
       if (node.type === "sub_workflow") {
         const subWorkflowId = node.workflow_id;
@@ -681,7 +819,7 @@ async function _execute(workflow, initialState, options, emit, entryNodeId, step
         const subResult = await _execute(
           subWorkflow,
           currentState,
-          { ...options, signal, _nodeIdPrefix: prefixedNodeId, _parallelSiblingAbort },
+          { ...options, signal, runId, _nodeIdPrefix: prefixedNodeId, _parallelSiblingAbort },
           emit,
           void 0,
           steps
@@ -698,7 +836,10 @@ async function _execute(workflow, initialState, options, emit, entryNodeId, step
             new Error(`No handler registered for node type "${node.type}" or id "${node.id}"`)
           );
         }
-        currentState = await handler(node, currentState);
+        const outcome = await runHandlerNode(handler, node, currentState, prefixedNodeId, runId, parentSignals, emit);
+        if (outcome.ok) currentState = outcome.state;
+        else if (node.on_error !== void 0) failure = outcome;
+        else throw outcome.error;
       }
     } catch (err) {
       if (err instanceof WorkflowAbortedError || err instanceof WorkflowCycleError || err instanceof SubWorkflowNotFoundError) {
@@ -707,6 +848,22 @@ async function _execute(workflow, initialState, options, emit, entryNodeId, step
       const wrapped = err instanceof HandlerError ? err : new HandlerError(node.id, err);
       emit({ type: "error", nodeId: prefixedNodeId, error: wrapped });
       throw wrapped;
+    }
+    if (failure !== void 0 && node.on_error !== void 0) {
+      const target = node.on_error;
+      emit({
+        type: "node_failed",
+        nodeId: prefixedNodeId,
+        nodeType: node.type,
+        error: failure.error,
+        attempts: failure.attempts,
+        durationMs: Date.now() - nodeStart
+      });
+      currentState = { ...currentState, __error__: errorInfo(node, failure.error, failure.attempts) };
+      enteredViaEdge = { from: node.id, to: target, edgeType: "error" };
+      emit({ type: "edge_taken", from: prefixedNodeId, to: prefix(target), edgeType: "error" });
+      currentNodeId = target;
+      continue;
     }
     emit({
       type: "node_complete",
@@ -820,7 +977,7 @@ async function _execute(workflow, initialState, options, emit, entryNodeId, step
 async function runWorkflow(workflow, initialState, options) {
   validateParallelWorkflow(workflow);
   const trace = [];
-  const result = await _execute(workflow, initialState, options, (event) => {
+  const result = await _execute(workflow, initialState, { ...options, runId: options.runId ?? newRunId() }, (event) => {
     trace.push(event);
     options.onEvent?.(event);
   });

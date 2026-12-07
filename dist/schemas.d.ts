@@ -2,12 +2,30 @@ import { z } from "zod";
 export declare const WorkflowNodeSchema: z.ZodObject<{
     id: z.ZodString;
     type: z.ZodString;
+    /** Abort `ctx.signal` and fail the node with `NodeTimeoutError` after this many ms (per attempt). */
+    timeout_ms: z.ZodOptional<z.ZodNumber>;
+    /** Re-run a failed handler up to this many extra times before failing or routing to `on_error`. */
+    retries: z.ZodOptional<z.ZodNumber>;
+    /** Node to route to when the handler fails (after retries). The error is recorded in `state.__error__`. */
+    on_error: z.ZodOptional<z.ZodString>;
 }, "passthrough", z.ZodTypeAny, z.objectOutputType<{
     id: z.ZodString;
     type: z.ZodString;
+    /** Abort `ctx.signal` and fail the node with `NodeTimeoutError` after this many ms (per attempt). */
+    timeout_ms: z.ZodOptional<z.ZodNumber>;
+    /** Re-run a failed handler up to this many extra times before failing or routing to `on_error`. */
+    retries: z.ZodOptional<z.ZodNumber>;
+    /** Node to route to when the handler fails (after retries). The error is recorded in `state.__error__`. */
+    on_error: z.ZodOptional<z.ZodString>;
 }, z.ZodTypeAny, "passthrough">, z.objectInputType<{
     id: z.ZodString;
     type: z.ZodString;
+    /** Abort `ctx.signal` and fail the node with `NodeTimeoutError` after this many ms (per attempt). */
+    timeout_ms: z.ZodOptional<z.ZodNumber>;
+    /** Re-run a failed handler up to this many extra times before failing or routing to `on_error`. */
+    retries: z.ZodOptional<z.ZodNumber>;
+    /** Node to route to when the handler fails (after retries). The error is recorded in `state.__error__`. */
+    on_error: z.ZodOptional<z.ZodString>;
 }, z.ZodTypeAny, "passthrough">>;
 export type WorkflowNode = z.infer<typeof WorkflowNodeSchema>;
 export declare const StandardEdgeSchema: z.ZodObject<{
@@ -191,12 +209,30 @@ export declare const WorkflowSchema: z.ZodObject<{
     nodes: z.ZodArray<z.ZodObject<{
         id: z.ZodString;
         type: z.ZodString;
+        /** Abort `ctx.signal` and fail the node with `NodeTimeoutError` after this many ms (per attempt). */
+        timeout_ms: z.ZodOptional<z.ZodNumber>;
+        /** Re-run a failed handler up to this many extra times before failing or routing to `on_error`. */
+        retries: z.ZodOptional<z.ZodNumber>;
+        /** Node to route to when the handler fails (after retries). The error is recorded in `state.__error__`. */
+        on_error: z.ZodOptional<z.ZodString>;
     }, "passthrough", z.ZodTypeAny, z.objectOutputType<{
         id: z.ZodString;
         type: z.ZodString;
+        /** Abort `ctx.signal` and fail the node with `NodeTimeoutError` after this many ms (per attempt). */
+        timeout_ms: z.ZodOptional<z.ZodNumber>;
+        /** Re-run a failed handler up to this many extra times before failing or routing to `on_error`. */
+        retries: z.ZodOptional<z.ZodNumber>;
+        /** Node to route to when the handler fails (after retries). The error is recorded in `state.__error__`. */
+        on_error: z.ZodOptional<z.ZodString>;
     }, z.ZodTypeAny, "passthrough">, z.objectInputType<{
         id: z.ZodString;
         type: z.ZodString;
+        /** Abort `ctx.signal` and fail the node with `NodeTimeoutError` after this many ms (per attempt). */
+        timeout_ms: z.ZodOptional<z.ZodNumber>;
+        /** Re-run a failed handler up to this many extra times before failing or routing to `on_error`. */
+        retries: z.ZodOptional<z.ZodNumber>;
+        /** Node to route to when the handler fails (after retries). The error is recorded in `state.__error__`. */
+        on_error: z.ZodOptional<z.ZodString>;
     }, z.ZodTypeAny, "passthrough">>, "many">;
     edges: z.ZodArray<z.ZodDiscriminatedUnion<"type", [z.ZodObject<{
         from: z.ZodString;
@@ -288,6 +324,12 @@ export declare const WorkflowSchema: z.ZodObject<{
     nodes: z.objectOutputType<{
         id: z.ZodString;
         type: z.ZodString;
+        /** Abort `ctx.signal` and fail the node with `NodeTimeoutError` after this many ms (per attempt). */
+        timeout_ms: z.ZodOptional<z.ZodNumber>;
+        /** Re-run a failed handler up to this many extra times before failing or routing to `on_error`. */
+        retries: z.ZodOptional<z.ZodNumber>;
+        /** Node to route to when the handler fails (after retries). The error is recorded in `state.__error__`. */
+        on_error: z.ZodOptional<z.ZodString>;
     }, z.ZodTypeAny, "passthrough">[];
     edges: ({
         type: "standard";
@@ -320,6 +362,12 @@ export declare const WorkflowSchema: z.ZodObject<{
     nodes: z.objectInputType<{
         id: z.ZodString;
         type: z.ZodString;
+        /** Abort `ctx.signal` and fail the node with `NodeTimeoutError` after this many ms (per attempt). */
+        timeout_ms: z.ZodOptional<z.ZodNumber>;
+        /** Re-run a failed handler up to this many extra times before failing or routing to `on_error`. */
+        retries: z.ZodOptional<z.ZodNumber>;
+        /** Node to route to when the handler fails (after retries). The error is recorded in `state.__error__`. */
+        on_error: z.ZodOptional<z.ZodString>;
     }, z.ZodTypeAny, "passthrough">[];
     edges: ({
         type: "standard";
@@ -472,10 +520,26 @@ export type NodeSpec = z.infer<typeof NodeSpecSchema>;
  */
 export declare function parseNodeSpec(raw: unknown): NodeSpec;
 export type WorkflowState = Record<string, unknown>;
+/**
+ * Written to `state.__error__` when a failed node routes through `on_error`.
+ * Stays in state until a handler removes or overwrites it.
+ */
+export interface NodeErrorInfo {
+    /** Workflow-local (unprefixed) id of the node that failed. */
+    nodeId: string;
+    nodeType: string;
+    /** Error class name, e.g. "HandlerError" or "NodeTimeoutError". */
+    name: string;
+    /** Message of the error the handler threw (or the timeout message). */
+    message: string;
+    /** Handler attempts made, including retries. */
+    attempts: number;
+}
 export type WorkflowEvent = {
     type: "workflow_start";
     workflowId: string;
     entryPoint: string;
+    runId: string;
 } | {
     type: "node_start";
     nodeId: string;
@@ -491,10 +555,34 @@ export type WorkflowEvent = {
     type: "edge_taken";
     from: string;
     to: string;
-    edgeType: "standard" | "conditional";
+    edgeType: "standard" | "conditional" | "error";
     conditionResult?: boolean;
     retriesExhausted?: boolean;
     onExhausted?: string;
+}
+/** Emitted by a handler through `ctx.emit(data)`. */
+ | {
+    type: "node_log";
+    nodeId: string;
+    nodeType: string;
+    data: unknown;
+}
+/** A handler attempt failed and the node will run again (`attempt` is the attempt that failed, 1-based). */
+ | {
+    type: "node_retry";
+    nodeId: string;
+    nodeType: string;
+    attempt: number;
+    error: Error;
+}
+/** A handler failed after all attempts and execution follows the node's `on_error` route. */
+ | {
+    type: "node_failed";
+    nodeId: string;
+    nodeType: string;
+    error: Error;
+    attempts: number;
+    durationMs: number;
 } | {
     type: "parallel_fork";
     from: string;
@@ -531,7 +619,7 @@ export type WorkflowEvent = {
 export interface EnteredViaEdge {
     from: string;
     to: string;
-    edgeType: "standard" | "conditional";
+    edgeType: "standard" | "conditional" | "error";
     conditionResult?: boolean;
     retriesExhausted?: boolean;
     onExhausted?: string;

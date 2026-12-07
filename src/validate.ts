@@ -68,8 +68,52 @@ function assertNoInterruptOrSubworkflow(workflow: Workflow, nodeIds: string[], c
   }
 }
 
+const HANDLER_NODE_FIELDS = ["timeout_ms", "retries", "on_error"] as const;
+
 /**
- * Validate workflow structure for parallel regions (simple tier) and global single-outgoing rule.
+ * Validate per-node failure options: `timeout_ms`, `retries` and `on_error` apply to handler nodes only,
+ * and `on_error` must name another node outside any parallel region.
+ */
+function validateNodeFailureOptions(
+  workflow: Workflow,
+  nodeIds: Set<string>,
+  branchNodes: Set<string>,
+  joinNodes: Set<string>,
+): void {
+  for (const n of workflow.nodes) {
+    if (n.type === "interrupt" || n.type === "sub_workflow") {
+      const field = HANDLER_NODE_FIELDS.find((f) => n[f] !== undefined);
+      if (field) {
+        throw new WorkflowConfigurationError(
+          `Node "${n.id}" (${n.type}) cannot set "${field}"; it applies to handler nodes only.`,
+        );
+      }
+    }
+    if (n.on_error === undefined) continue;
+    if (!nodeIds.has(n.on_error)) {
+      throw new WorkflowConfigurationError(`Node "${n.id}" has on_error "${n.on_error}", which does not exist.`);
+    }
+    if (n.on_error === n.id) {
+      throw new WorkflowConfigurationError(
+        `Node "${n.id}" cannot route on_error to itself; use "retries" to re-run it.`,
+      );
+    }
+    if (branchNodes.has(n.id)) {
+      throw new WorkflowConfigurationError(
+        `Node "${n.id}" is inside a parallel branch and cannot set on_error (the branch must reach its join).`,
+      );
+    }
+    if (branchNodes.has(n.on_error) || joinNodes.has(n.on_error)) {
+      throw new WorkflowConfigurationError(
+        `Node "${n.id}" has on_error "${n.on_error}", which is inside a parallel region; route to a node outside it.`,
+      );
+    }
+  }
+}
+
+/**
+ * Validate workflow structure: the single-outgoing rule, parallel regions (simple tier),
+ * and per-node failure options (`timeout_ms`, `retries`, `on_error`).
  */
 export function validateParallelWorkflow(workflow: Workflow): void {
   const nodeIds = new Set(workflow.nodes.map((n) => n.id));
@@ -89,6 +133,7 @@ export function validateParallelWorkflow(workflow: Workflow): void {
 
   const parallelEdges = workflow.edges.filter((e): e is ParallelEdge => e.type === "parallel");
   const joinUsedBy = new Map<string, ParallelEdge>();
+  const everyBranchNode = new Set<string>();
 
   for (const pe of parallelEdges) {
     if (joinUsedBy.has(pe.join)) {
@@ -131,6 +176,7 @@ export function validateParallelWorkflow(workflow: Workflow): void {
           );
         }
         allBranchNodes.add(id);
+        everyBranchNode.add(id);
       }
       branchChains.push(chain);
     }
@@ -153,4 +199,6 @@ export function validateParallelWorkflow(workflow: Workflow): void {
       );
     }
   }
+
+  validateNodeFailureOptions(workflow, nodeIds, everyBranchNode, new Set(joinUsedBy.keys()));
 }

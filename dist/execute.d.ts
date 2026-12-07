@@ -1,5 +1,25 @@
 import type { Workflow, WorkflowState, WorkflowEvent, WorkflowNode, WorkflowResult, SuspendedExecution } from "./schemas.js";
 /**
+ * Third argument passed to every handler. Two-argument handlers `(node, state)` keep working.
+ */
+export interface HandlerContext {
+    /**
+     * Aborts when the run is cancelled (`options.signal`), when a sibling parallel branch fails,
+     * or when the node's `timeout_ms` elapses. Pass it to fetch, sockets or child processes.
+     */
+    signal: AbortSignal;
+    /** Id of this run: `options.runId`, or generated per `runWorkflow` / `resumeWorkflow` call. */
+    runId: string;
+    /** Node id as it appears in events (prefixed inside sub-workflows and parallel branches). */
+    nodeId: string;
+    /** 1-based attempt number; above 1 only when the node has `retries`. */
+    attempt: number;
+    /** Emit a `node_log` event carrying `data` for this node. */
+    emit: (data: unknown) => void;
+}
+/** A node handler. Keyed by node `type` in {@link RunOptions.handlers}. */
+export type NodeHandler = (node: WorkflowNode, state: WorkflowState, ctx: HandlerContext) => Promise<WorkflowState>;
+/**
  * Options for {@link runWorkflow} and {@link runWorkflowStream}. Handlers are keyed by **node `type`**, not node id.
  *
  * @example
@@ -19,13 +39,15 @@ import type { Workflow, WorkflowState, WorkflowEvent, WorkflowNode, WorkflowResu
  * ```
  */
 export interface RunOptions {
-    handlers: Record<string, (node: WorkflowNode, state: WorkflowState) => Promise<WorkflowState>>;
+    handlers: Record<string, NodeHandler>;
     /** workflow_id → raw JSON for sub_workflow nodes */
     registry?: Record<string, unknown>;
     /** Cycle guard. Default: 1000 */
     maxSteps?: number;
-    /** Cancellation signal */
+    /** Cancellation signal. Also reaches handlers through `ctx.signal`. */
     signal?: AbortSignal;
+    /** Run id passed to handlers as `ctx.runId` and reported on `workflow_start`. Default: generated. */
+    runId?: string;
     /** Called with each event as execution proceeds (callback-based streaming) */
     onEvent?: (event: WorkflowEvent) => void;
     /** Internal: prefix for sub-workflow event nodeIds */
@@ -46,7 +68,9 @@ export interface ResumeOptions {
     registry?: RunOptions["registry"];
     maxSteps?: RunOptions["maxSteps"];
     signal?: RunOptions["signal"];
+    runId?: RunOptions["runId"];
     onEvent?: RunOptions["onEvent"];
+    parallelMerge?: RunOptions["parallelMerge"];
 }
 /**
  * Execute a workflow from `entry_point` to completion, suspension, or error.

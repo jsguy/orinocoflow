@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.4.0] - 2026-12-07
+### Added
+- Handler context: handlers receive a third argument `ctx = { signal, runId, nodeId, attempt, emit }`. Two-argument handlers keep working.
+- `RunOptions.runId` / `ResumeOptions.runId`; the run id also appears on the `workflow_start` event.
+- `ctx.emit(data)` emits a `node_log` event for the node.
+- Node field `timeout_ms`: aborts `ctx.signal` and fails the node with the new `NodeTimeoutError` (a `HandlerError` subclass).
+- Node field `retries`: re-runs a failed handler before failing; emits `node_retry`.
+- Node field `on_error`: routes a failed node to another node and records `state.__error__`; emits `node_failed` and an `edge_taken` with `edgeType: "error"`.
+- `ResumeOptions.parallelMerge`, which `resumeWorkflow` now passes through.
+- MIT licence (`LICENSE`, `"license": "MIT"` in package.json).
+
+### Changed
+- Cancellation (`signal`) and parallel fail-fast now take effect during a running handler, not only between nodes. A run aborted during its last node now throws `WorkflowAbortedError` instead of completing.
+- `validateParallelWorkflow` also validates `timeout_ms`, `retries` and `on_error`.
+
 ## [0.3.2] - 2026-04-01
 ### Added
 - `enteredViaEdge` metadata on `SuspendedExecution` snapshots, mirroring the last `edge_taken` into an interrupt to simplify host integrations around retries and handoffs.

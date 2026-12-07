@@ -1,7 +1,8 @@
 {
   "name": "orinocoflow",
-  "version": "0.3.2",
+  "version": "0.4.0",
   "description": "Minimalist TypeScript workflow engine for AI pipelines",
+  "license": "MIT",
   "keywords": [
     "workflow",
     "pipeline",

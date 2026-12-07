@@ -18,6 +18,20 @@ export class HandlerError extends Error {
   }
 }
 
+/**
+ * A node's handler ran longer than its `timeout_ms`. Extends {@link HandlerError}, so
+ * `instanceof HandlerError` checks and `on_error` routing treat it like any handler failure.
+ */
+export class NodeTimeoutError extends HandlerError {
+  constructor(
+    nodeId: string,
+    public readonly timeoutMs: number,
+  ) {
+    super(nodeId, new Error(`timed out after ${timeoutMs} ms`));
+    this.name = "NodeTimeoutError";
+  }
+}
+
 export class WorkflowCycleError extends Error {
   constructor(public readonly maxSteps: number) {
     super(`Workflow exceeded maxSteps limit of ${maxSteps}. Possible cycle detected.`);

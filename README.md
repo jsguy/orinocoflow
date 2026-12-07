@@ -178,6 +178,14 @@ Any object with `id` and `type`. Extra fields are passed through to your handler
 
 Built-in node type: `"sub_workflow"` — requires a `workflow_id` field pointing to an entry in the `registry` option.
 
+Optional fields the engine reads on handler nodes (not on `interrupt` or `sub_workflow`):
+
+| Field | Meaning |
+|---|---|
+| `timeout_ms` | Abort `ctx.signal` and fail the node with `NodeTimeoutError` after this many ms, per attempt. |
+| `retries` | Re-run a failed handler up to this many extra times. |
+| `on_error` | Route to this node when the handler fails, instead of ending the run. See [Handling failures](#handling-failures). |
+
 ### Edges
 
 **Standard** — always routes to `to`:
@@ -208,7 +216,7 @@ Supported operators: `<` `>` `<=` `>=` `===` `!==` `includes` `startsWith` `ends
 }
 ```
 
-Each target must reach `join` through a **straight chain of standard edges** (no conditionals or nested parallel on those paths). **Only those branch tips** may have a standard edge into `join` — no other shortcuts. `compile` / `validateParallelWorkflow` enforce this. Branches use **`structuredClone`** of state; use **`parallelMerge`**: `"strict"` (default, top-level key conflicts throw) or `"overwrite"`. On the first branch failure, sibling branches are **aborted between nodes** (best-effort); the trace may include **`parallel_branch_error`**. If a branch does not converge to `join` at runtime, the engine throws **`ParallelBranchDidNotConvergeError`**.
+Each target must reach `join` through a **straight chain of standard edges** (no conditionals or nested parallel on those paths). **Only those branch tips** may have a standard edge into `join` — no other shortcuts. `compile` / `validateParallelWorkflow` enforce this. Branches use **`structuredClone`** of state; use **`parallelMerge`**: `"strict"` (default, top-level key conflicts throw) or `"overwrite"`. On the first branch failure, the engine aborts sibling branches: their running handlers see `ctx.signal` abort and the engine stops waiting for them; the trace may include **`parallel_branch_error`**. If a branch does not converge to `join` at runtime, the engine throws **`ParallelBranchDidNotConvergeError`**.
 
 ### Node spec (optional)
 
@@ -294,16 +302,45 @@ Both `runWorkflow` and `resumeWorkflow` return a result with a **`trace`**: an a
 
 ```ts
 {
-  handlers:  Record<string, (node: WorkflowNode, state: WorkflowState) => Promise<WorkflowState>>;
+  handlers:  Record<string, (node: WorkflowNode, state: WorkflowState, ctx: HandlerContext) => Promise<WorkflowState>>;
   registry?: Record<string, unknown>;              // workflow_id → raw JSON for sub_workflow nodes
   maxSteps?: number;                               // cycle guard, default 1000
-  signal?:   AbortSignal;                          // cancellation
+  signal?:   AbortSignal;                          // cancellation; also reaches handlers as ctx.signal
+  runId?:    string;                               // ctx.runId and workflow_start.runId; default generated
   onEvent?:  (event: WorkflowEvent) => void;       // callback-based streaming
-  parallelMerge?: "strict" | "overwrite";           // after parallel fork, default "strict"
+  parallelMerge?: "strict" | "overwrite" | ((branchStates, preForkState) => WorkflowState); // default "strict"
 }
 ```
 
 Handlers are matched by `node.type`, falling back to `node.id`.
+
+### HandlerContext
+
+Every handler receives a third argument. Handlers that take only `(node, state)` keep working.
+
+```ts
+interface HandlerContext {
+  signal:  AbortSignal;              // aborts on run cancellation, sibling-branch failure, or timeout_ms
+  runId:   string;                   // same for every node in one run, sub-workflows included
+  nodeId:  string;                   // as in events: "sub/inner" inside a sub-workflow
+  attempt: number;                   // 1-based; above 1 only with `retries`
+  emit:    (data: unknown) => void;  // emits { type: "node_log", nodeId, nodeType, data }
+}
+```
+
+Pass `ctx.signal` to `fetch`, sockets or child processes so slow work stops when the run does:
+
+```ts
+const handlers = {
+  shell: async (node, state, ctx) => {
+    const { stdout } = await execFileAsync("osascript", ["-e", node.script as string], { signal: ctx.signal });
+    ctx.emit({ ran: node.id });
+    return { ...state, output: stdout.trim() };
+  },
+};
+```
+
+The engine races each handler against cancellation and `timeout_ms`, so a handler that ignores `ctx.signal` cannot hold the run open. Its promise is abandoned, not stopped.
 
 ### ResumeOptions
 
@@ -316,13 +353,15 @@ Same execution knobs as `RunOptions` where relevant, plus optional state to merg
   registry?: Record<string, unknown>;
   maxSteps?: number;
   signal?:   AbortSignal;
+  runId?:    string;
   onEvent?:  (event: WorkflowEvent) => void;
+  parallelMerge?: RunOptions["parallelMerge"];
 }
 ```
 
 ### Advanced / low-level exports
 
-For custom tooling or tests, the package also exports **error classes** (`NodeNotFoundError`, `HandlerError`, `WorkflowCycleError`, `WorkflowAbortedError`, `InvalidEdgeError`, `SubWorkflowNotFoundError`, `WorkflowConfigurationError`), **Zod schemas** (`WorkflowSchema`, `EdgeSchema`, …), and router helpers **`evaluateOperator`** / **`resolveNextNode`**.
+For custom tooling or tests, the package also exports **error classes** (`NodeNotFoundError`, `HandlerError`, `NodeTimeoutError`, `WorkflowCycleError`, `WorkflowAbortedError`, `InvalidEdgeError`, `SubWorkflowNotFoundError`, `WorkflowConfigurationError`), **Zod schemas** (`WorkflowSchema`, `EdgeSchema`, …), and router helpers **`evaluateOperator`** / **`resolveNextNode`**.
 
 ## Sub-workflows
 
@@ -373,6 +412,32 @@ The engine tracks retry counts in `state.__retries__` (a reserved namespace). On
 
 The `edge_taken` event includes `retriesExhausted: true` and `onExhausted: "<nodeId>"` when the limit is hit.
 
+## Handling failures
+
+By default a handler that throws ends the run with `HandlerError`. Three node fields change that:
+
+```json
+{
+  "id": "find_option",
+  "type": "lookup",
+  "timeout_ms": 8000,
+  "retries": 1,
+  "on_error": "explain_failure"
+}
+```
+
+1. **`timeout_ms`** aborts `ctx.signal` when an attempt runs too long. The attempt fails with `NodeTimeoutError`, a subclass of `HandlerError`.
+2. **`retries`** re-runs a failed attempt. Each retry gets a fresh `ctx.signal` and timeout, and the engine emits `node_retry`.
+3. **`on_error`** routes to another node once attempts run out. The engine emits `node_failed`, then `edge_taken` with `edgeType: "error"`, and writes `state.__error__`:
+
+```ts
+{ nodeId: "find_option", nodeType: "lookup", name: "HandlerError", message: "option not found", attempts: 2 }
+```
+
+The `on_error` node reads `__error__` and continues like any other node. The key stays in state until a handler removes it.
+
+`on_error` is a node field, not an edge, so the one-outgoing-edge rule still holds. Cancellation, a missing handler and engine errors (cycle limit, configuration) never route through `on_error`. Validation rejects `on_error` inside a parallel branch, on a target inside a parallel region, and on the node itself.
+
 ## Development
 
 From a clone of this repo:
@@ -395,3 +460,7 @@ setTimeout(() => controller.abort(), 5000);
 await runWorkflow(workflow, state, { handlers, signal: controller.signal });
 // throws WorkflowAbortedError if cancelled mid-run
 ```
+
+## License
+
+orinocoflow is released under the [MIT License](LICENSE).

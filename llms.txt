@@ -18,7 +18,13 @@ Requires Node.js 18+.
 - **`resumeWorkflow(snapshot, options)`** — Continue after a suspended run using a `SuspendedExecution` snapshot.
 - **`parseNodeSpec(raw)`** — Parse optional per-node-type YAML/JSON specs (documentation / LLM tooling).
 
-Handlers are **`Record<string, handler>` keyed by `node.type`**, not by node id.
+Handlers are **`Record<string, handler>` keyed by `node.type`**, not by node id. A handler is `(node, state, ctx) => Promise<state>`; `ctx` is `{ signal, runId, nodeId, attempt, emit }` and is optional to accept.
+
+## Failure handling (node fields)
+
+- **`timeout_ms`** — aborts `ctx.signal`, fails the node with `NodeTimeoutError` (subclass of `HandlerError`).
+- **`retries`** — re-runs a failed handler; emits `node_retry`.
+- **`on_error`** — routes a failed node to another node, writes `state.__error__ = { nodeId, nodeType, name, message, attempts }`, emits `node_failed` and `edge_taken` with `edgeType: "error"`. Not allowed inside parallel branches.
 
 ## Subpath `orinocoflow/compile`
 
