@@ -113,7 +113,7 @@ const NodeSpecInputSchema = NodeSpecIOSchema.extend({
 export const NodeSpecSchema = z.object({
   node_type: z.string(),
   description: z.string().optional(),
-  config: z.record(NodeSpecFieldSchema).optional(),
+  config: z.record(z.string(), NodeSpecFieldSchema).optional(),
   inputs: z.array(NodeSpecInputSchema).optional(),
   outputs: z.array(NodeSpecIOSchema).optional(),
 });

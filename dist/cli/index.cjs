@@ -99,7 +99,7 @@ var NodeSpecInputSchema = NodeSpecIOSchema.extend({
 var NodeSpecSchema = import_zod.z.object({
   node_type: import_zod.z.string(),
   description: import_zod.z.string().optional(),
-  config: import_zod.z.record(NodeSpecFieldSchema).optional(),
+  config: import_zod.z.record(import_zod.z.string(), NodeSpecFieldSchema).optional(),
   inputs: import_zod.z.array(NodeSpecInputSchema).optional(),
   outputs: import_zod.z.array(NodeSpecIOSchema).optional()
 });
@@ -111,6 +111,7 @@ var NodeNotFoundError = class extends Error {
     this.nodeId = nodeId;
     this.name = "NodeNotFoundError";
   }
+  nodeId;
 };
 var HandlerError = class extends Error {
   constructor(nodeId, cause) {
@@ -121,6 +122,7 @@ var HandlerError = class extends Error {
     this.name = "HandlerError";
     this.cause = cause;
   }
+  nodeId;
 };
 var NodeTimeoutError = class extends HandlerError {
   constructor(nodeId, timeoutMs) {
@@ -128,6 +130,7 @@ var NodeTimeoutError = class extends HandlerError {
     this.timeoutMs = timeoutMs;
     this.name = "NodeTimeoutError";
   }
+  timeoutMs;
 };
 var WorkflowCycleError = class extends Error {
   constructor(maxSteps) {
@@ -135,6 +138,7 @@ var WorkflowCycleError = class extends Error {
     this.maxSteps = maxSteps;
     this.name = "WorkflowCycleError";
   }
+  maxSteps;
 };
 var WorkflowAbortedError = class extends Error {
   constructor() {
@@ -154,6 +158,7 @@ var SubWorkflowNotFoundError = class extends Error {
     this.workflowId = workflowId;
     this.name = "SubWorkflowNotFoundError";
   }
+  workflowId;
 };
 var WorkflowConfigurationError = class extends Error {
   constructor(message) {
@@ -171,6 +176,9 @@ var ParallelBranchDidNotConvergeError = class extends Error {
     this.actualTerminal = actualTerminal;
     this.name = "ParallelBranchDidNotConvergeError";
   }
+  branchEntry;
+  expectedJoin;
+  actualTerminal;
 };
 
 // src/validate.ts

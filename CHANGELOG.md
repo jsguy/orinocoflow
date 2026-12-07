@@ -14,6 +14,8 @@
 ### Changed
 - Cancellation (`signal`) and parallel fail-fast now take effect during a running handler, not only between nodes. A run aborted during its last node now throws `WorkflowAbortedError` instead of completing.
 - `validateParallelWorkflow` also validates `timeout_ms`, `retries` and `on_error`.
+- Upgraded `zod` to 4.x (fixes GHSA-mrhx-c7xc-m3w5) and `yaml` to 2.9. The exported Zod schemas (`WorkflowSchema`, `EdgeSchema`, …) are now Zod 4 schemas.
+- Dev tooling: `vitest` 5, `vite` 8, `tsup` 9, `tsx` 4.23, and `@types/node` 22 added so `npm run typecheck` passes. Running the test suite needs Node 22.12+; the published package still supports Node 18+.
 
 ## [0.3.2] - 2026-04-01
 ### Added

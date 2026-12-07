@@ -2,45 +2,16 @@ import { z } from "zod";
 export declare const WorkflowNodeSchema: z.ZodObject<{
     id: z.ZodString;
     type: z.ZodString;
-    /** Abort `ctx.signal` and fail the node with `NodeTimeoutError` after this many ms (per attempt). */
     timeout_ms: z.ZodOptional<z.ZodNumber>;
-    /** Re-run a failed handler up to this many extra times before failing or routing to `on_error`. */
     retries: z.ZodOptional<z.ZodNumber>;
-    /** Node to route to when the handler fails (after retries). The error is recorded in `state.__error__`. */
     on_error: z.ZodOptional<z.ZodString>;
-}, "passthrough", z.ZodTypeAny, z.objectOutputType<{
-    id: z.ZodString;
-    type: z.ZodString;
-    /** Abort `ctx.signal` and fail the node with `NodeTimeoutError` after this many ms (per attempt). */
-    timeout_ms: z.ZodOptional<z.ZodNumber>;
-    /** Re-run a failed handler up to this many extra times before failing or routing to `on_error`. */
-    retries: z.ZodOptional<z.ZodNumber>;
-    /** Node to route to when the handler fails (after retries). The error is recorded in `state.__error__`. */
-    on_error: z.ZodOptional<z.ZodString>;
-}, z.ZodTypeAny, "passthrough">, z.objectInputType<{
-    id: z.ZodString;
-    type: z.ZodString;
-    /** Abort `ctx.signal` and fail the node with `NodeTimeoutError` after this many ms (per attempt). */
-    timeout_ms: z.ZodOptional<z.ZodNumber>;
-    /** Re-run a failed handler up to this many extra times before failing or routing to `on_error`. */
-    retries: z.ZodOptional<z.ZodNumber>;
-    /** Node to route to when the handler fails (after retries). The error is recorded in `state.__error__`. */
-    on_error: z.ZodOptional<z.ZodString>;
-}, z.ZodTypeAny, "passthrough">>;
+}, z.core.$loose>;
 export type WorkflowNode = z.infer<typeof WorkflowNodeSchema>;
 export declare const StandardEdgeSchema: z.ZodObject<{
     from: z.ZodString;
     to: z.ZodString;
     type: z.ZodLiteral<"standard">;
-}, "strip", z.ZodTypeAny, {
-    type: "standard";
-    from: string;
-    to: string;
-}, {
-    type: "standard";
-    from: string;
-    to: string;
-}>;
+}, z.core.$strip>;
 export declare const ConditionalEdgeSchema: z.ZodObject<{
     from: z.ZodString;
     type: z.ZodLiteral<"conditional">;
@@ -48,156 +19,44 @@ export declare const ConditionalEdgeSchema: z.ZodObject<{
         field: z.ZodString;
         operator: z.ZodString;
         value: z.ZodUnknown;
-    }, "strip", z.ZodTypeAny, {
-        field: string;
-        operator: string;
-        value?: unknown;
-    }, {
-        field: string;
-        operator: string;
-        value?: unknown;
-    }>;
+    }, z.core.$strip>;
     routes: z.ZodObject<{
         true: z.ZodString;
         false: z.ZodString;
-    }, "strip", z.ZodTypeAny, {
-        true: string;
-        false: string;
-    }, {
-        true: string;
-        false: string;
-    }>;
+    }, z.core.$strip>;
     maxRetries: z.ZodOptional<z.ZodNumber>;
     onExhausted: z.ZodOptional<z.ZodString>;
-}, "strip", z.ZodTypeAny, {
-    type: "conditional";
-    from: string;
-    condition: {
-        field: string;
-        operator: string;
-        value?: unknown;
-    };
-    routes: {
-        true: string;
-        false: string;
-    };
-    maxRetries?: number | undefined;
-    onExhausted?: string | undefined;
-}, {
-    type: "conditional";
-    from: string;
-    condition: {
-        field: string;
-        operator: string;
-        value?: unknown;
-    };
-    routes: {
-        true: string;
-        false: string;
-    };
-    maxRetries?: number | undefined;
-    onExhausted?: string | undefined;
-}>;
+}, z.core.$strip>;
 export declare const ParallelEdgeSchema: z.ZodObject<{
     from: z.ZodString;
     type: z.ZodLiteral<"parallel">;
-    targets: z.ZodArray<z.ZodString, "many">;
+    targets: z.ZodArray<z.ZodString>;
     join: z.ZodString;
-}, "strip", z.ZodTypeAny, {
-    type: "parallel";
-    join: string;
-    from: string;
-    targets: string[];
-}, {
-    type: "parallel";
-    join: string;
-    from: string;
-    targets: string[];
-}>;
-export declare const EdgeSchema: z.ZodDiscriminatedUnion<"type", [z.ZodObject<{
+}, z.core.$strip>;
+export declare const EdgeSchema: z.ZodDiscriminatedUnion<[z.ZodObject<{
     from: z.ZodString;
     to: z.ZodString;
     type: z.ZodLiteral<"standard">;
-}, "strip", z.ZodTypeAny, {
-    type: "standard";
-    from: string;
-    to: string;
-}, {
-    type: "standard";
-    from: string;
-    to: string;
-}>, z.ZodObject<{
+}, z.core.$strip>, z.ZodObject<{
     from: z.ZodString;
     type: z.ZodLiteral<"conditional">;
     condition: z.ZodObject<{
         field: z.ZodString;
         operator: z.ZodString;
         value: z.ZodUnknown;
-    }, "strip", z.ZodTypeAny, {
-        field: string;
-        operator: string;
-        value?: unknown;
-    }, {
-        field: string;
-        operator: string;
-        value?: unknown;
-    }>;
+    }, z.core.$strip>;
     routes: z.ZodObject<{
         true: z.ZodString;
         false: z.ZodString;
-    }, "strip", z.ZodTypeAny, {
-        true: string;
-        false: string;
-    }, {
-        true: string;
-        false: string;
-    }>;
+    }, z.core.$strip>;
     maxRetries: z.ZodOptional<z.ZodNumber>;
     onExhausted: z.ZodOptional<z.ZodString>;
-}, "strip", z.ZodTypeAny, {
-    type: "conditional";
-    from: string;
-    condition: {
-        field: string;
-        operator: string;
-        value?: unknown;
-    };
-    routes: {
-        true: string;
-        false: string;
-    };
-    maxRetries?: number | undefined;
-    onExhausted?: string | undefined;
-}, {
-    type: "conditional";
-    from: string;
-    condition: {
-        field: string;
-        operator: string;
-        value?: unknown;
-    };
-    routes: {
-        true: string;
-        false: string;
-    };
-    maxRetries?: number | undefined;
-    onExhausted?: string | undefined;
-}>, z.ZodObject<{
+}, z.core.$strip>, z.ZodObject<{
     from: z.ZodString;
     type: z.ZodLiteral<"parallel">;
-    targets: z.ZodArray<z.ZodString, "many">;
+    targets: z.ZodArray<z.ZodString>;
     join: z.ZodString;
-}, "strip", z.ZodTypeAny, {
-    type: "parallel";
-    join: string;
-    from: string;
-    targets: string[];
-}, {
-    type: "parallel";
-    join: string;
-    from: string;
-    targets: string[];
-}>]>;
+}, z.core.$strip>], "type">;
 export type StandardEdge = z.infer<typeof StandardEdgeSchema>;
 export type ConditionalEdge = z.infer<typeof ConditionalEdgeSchema>;
 export type ParallelEdge = z.infer<typeof ParallelEdgeSchema>;
@@ -209,192 +68,35 @@ export declare const WorkflowSchema: z.ZodObject<{
     nodes: z.ZodArray<z.ZodObject<{
         id: z.ZodString;
         type: z.ZodString;
-        /** Abort `ctx.signal` and fail the node with `NodeTimeoutError` after this many ms (per attempt). */
         timeout_ms: z.ZodOptional<z.ZodNumber>;
-        /** Re-run a failed handler up to this many extra times before failing or routing to `on_error`. */
         retries: z.ZodOptional<z.ZodNumber>;
-        /** Node to route to when the handler fails (after retries). The error is recorded in `state.__error__`. */
         on_error: z.ZodOptional<z.ZodString>;
-    }, "passthrough", z.ZodTypeAny, z.objectOutputType<{
-        id: z.ZodString;
-        type: z.ZodString;
-        /** Abort `ctx.signal` and fail the node with `NodeTimeoutError` after this many ms (per attempt). */
-        timeout_ms: z.ZodOptional<z.ZodNumber>;
-        /** Re-run a failed handler up to this many extra times before failing or routing to `on_error`. */
-        retries: z.ZodOptional<z.ZodNumber>;
-        /** Node to route to when the handler fails (after retries). The error is recorded in `state.__error__`. */
-        on_error: z.ZodOptional<z.ZodString>;
-    }, z.ZodTypeAny, "passthrough">, z.objectInputType<{
-        id: z.ZodString;
-        type: z.ZodString;
-        /** Abort `ctx.signal` and fail the node with `NodeTimeoutError` after this many ms (per attempt). */
-        timeout_ms: z.ZodOptional<z.ZodNumber>;
-        /** Re-run a failed handler up to this many extra times before failing or routing to `on_error`. */
-        retries: z.ZodOptional<z.ZodNumber>;
-        /** Node to route to when the handler fails (after retries). The error is recorded in `state.__error__`. */
-        on_error: z.ZodOptional<z.ZodString>;
-    }, z.ZodTypeAny, "passthrough">>, "many">;
-    edges: z.ZodArray<z.ZodDiscriminatedUnion<"type", [z.ZodObject<{
+    }, z.core.$loose>>;
+    edges: z.ZodArray<z.ZodDiscriminatedUnion<[z.ZodObject<{
         from: z.ZodString;
         to: z.ZodString;
         type: z.ZodLiteral<"standard">;
-    }, "strip", z.ZodTypeAny, {
-        type: "standard";
-        from: string;
-        to: string;
-    }, {
-        type: "standard";
-        from: string;
-        to: string;
-    }>, z.ZodObject<{
+    }, z.core.$strip>, z.ZodObject<{
         from: z.ZodString;
         type: z.ZodLiteral<"conditional">;
         condition: z.ZodObject<{
             field: z.ZodString;
             operator: z.ZodString;
             value: z.ZodUnknown;
-        }, "strip", z.ZodTypeAny, {
-            field: string;
-            operator: string;
-            value?: unknown;
-        }, {
-            field: string;
-            operator: string;
-            value?: unknown;
-        }>;
+        }, z.core.$strip>;
         routes: z.ZodObject<{
             true: z.ZodString;
             false: z.ZodString;
-        }, "strip", z.ZodTypeAny, {
-            true: string;
-            false: string;
-        }, {
-            true: string;
-            false: string;
-        }>;
+        }, z.core.$strip>;
         maxRetries: z.ZodOptional<z.ZodNumber>;
         onExhausted: z.ZodOptional<z.ZodString>;
-    }, "strip", z.ZodTypeAny, {
-        type: "conditional";
-        from: string;
-        condition: {
-            field: string;
-            operator: string;
-            value?: unknown;
-        };
-        routes: {
-            true: string;
-            false: string;
-        };
-        maxRetries?: number | undefined;
-        onExhausted?: string | undefined;
-    }, {
-        type: "conditional";
-        from: string;
-        condition: {
-            field: string;
-            operator: string;
-            value?: unknown;
-        };
-        routes: {
-            true: string;
-            false: string;
-        };
-        maxRetries?: number | undefined;
-        onExhausted?: string | undefined;
-    }>, z.ZodObject<{
+    }, z.core.$strip>, z.ZodObject<{
         from: z.ZodString;
         type: z.ZodLiteral<"parallel">;
-        targets: z.ZodArray<z.ZodString, "many">;
+        targets: z.ZodArray<z.ZodString>;
         join: z.ZodString;
-    }, "strip", z.ZodTypeAny, {
-        type: "parallel";
-        join: string;
-        from: string;
-        targets: string[];
-    }, {
-        type: "parallel";
-        join: string;
-        from: string;
-        targets: string[];
-    }>]>, "many">;
-}, "strip", z.ZodTypeAny, {
-    graph_id: string;
-    entry_point: string;
-    nodes: z.objectOutputType<{
-        id: z.ZodString;
-        type: z.ZodString;
-        /** Abort `ctx.signal` and fail the node with `NodeTimeoutError` after this many ms (per attempt). */
-        timeout_ms: z.ZodOptional<z.ZodNumber>;
-        /** Re-run a failed handler up to this many extra times before failing or routing to `on_error`. */
-        retries: z.ZodOptional<z.ZodNumber>;
-        /** Node to route to when the handler fails (after retries). The error is recorded in `state.__error__`. */
-        on_error: z.ZodOptional<z.ZodString>;
-    }, z.ZodTypeAny, "passthrough">[];
-    edges: ({
-        type: "standard";
-        from: string;
-        to: string;
-    } | {
-        type: "conditional";
-        from: string;
-        condition: {
-            field: string;
-            operator: string;
-            value?: unknown;
-        };
-        routes: {
-            true: string;
-            false: string;
-        };
-        maxRetries?: number | undefined;
-        onExhausted?: string | undefined;
-    } | {
-        type: "parallel";
-        join: string;
-        from: string;
-        targets: string[];
-    })[];
-    orinocoflow_version?: string | undefined;
-}, {
-    graph_id: string;
-    entry_point: string;
-    nodes: z.objectInputType<{
-        id: z.ZodString;
-        type: z.ZodString;
-        /** Abort `ctx.signal` and fail the node with `NodeTimeoutError` after this many ms (per attempt). */
-        timeout_ms: z.ZodOptional<z.ZodNumber>;
-        /** Re-run a failed handler up to this many extra times before failing or routing to `on_error`. */
-        retries: z.ZodOptional<z.ZodNumber>;
-        /** Node to route to when the handler fails (after retries). The error is recorded in `state.__error__`. */
-        on_error: z.ZodOptional<z.ZodString>;
-    }, z.ZodTypeAny, "passthrough">[];
-    edges: ({
-        type: "standard";
-        from: string;
-        to: string;
-    } | {
-        type: "conditional";
-        from: string;
-        condition: {
-            field: string;
-            operator: string;
-            value?: unknown;
-        };
-        routes: {
-            true: string;
-            false: string;
-        };
-        maxRetries?: number | undefined;
-        onExhausted?: string | undefined;
-    } | {
-        type: "parallel";
-        join: string;
-        from: string;
-        targets: string[];
-    })[];
-    orinocoflow_version?: string | undefined;
-}>;
+    }, z.core.$strip>], "type">>;
+}, z.core.$strip>;
 export type Workflow = z.infer<typeof WorkflowSchema>;
 /**
  * Parse and validate a workflow object (throws if invalid). Always call this (or `compileFile` from `"orinocoflow/compile"`)
@@ -423,84 +125,19 @@ export declare const NodeSpecSchema: z.ZodObject<{
         type: z.ZodOptional<z.ZodString>;
         required: z.ZodOptional<z.ZodBoolean>;
         description: z.ZodOptional<z.ZodString>;
-    }, "strip", z.ZodTypeAny, {
-        type?: string | undefined;
-        required?: boolean | undefined;
-        description?: string | undefined;
-    }, {
-        type?: string | undefined;
-        required?: boolean | undefined;
-        description?: string | undefined;
-    }>>>;
+    }, z.core.$strip>>>;
     inputs: z.ZodOptional<z.ZodArray<z.ZodObject<{
         name: z.ZodString;
         type: z.ZodOptional<z.ZodString>;
         description: z.ZodOptional<z.ZodString>;
-    } & {
         required: z.ZodOptional<z.ZodBoolean>;
-    }, "strip", z.ZodTypeAny, {
-        name: string;
-        type?: string | undefined;
-        required?: boolean | undefined;
-        description?: string | undefined;
-    }, {
-        name: string;
-        type?: string | undefined;
-        required?: boolean | undefined;
-        description?: string | undefined;
-    }>, "many">>;
+    }, z.core.$strip>>>;
     outputs: z.ZodOptional<z.ZodArray<z.ZodObject<{
         name: z.ZodString;
         type: z.ZodOptional<z.ZodString>;
         description: z.ZodOptional<z.ZodString>;
-    }, "strip", z.ZodTypeAny, {
-        name: string;
-        type?: string | undefined;
-        description?: string | undefined;
-    }, {
-        name: string;
-        type?: string | undefined;
-        description?: string | undefined;
-    }>, "many">>;
-}, "strip", z.ZodTypeAny, {
-    node_type: string;
-    description?: string | undefined;
-    config?: Record<string, {
-        type?: string | undefined;
-        required?: boolean | undefined;
-        description?: string | undefined;
-    }> | undefined;
-    inputs?: {
-        name: string;
-        type?: string | undefined;
-        required?: boolean | undefined;
-        description?: string | undefined;
-    }[] | undefined;
-    outputs?: {
-        name: string;
-        type?: string | undefined;
-        description?: string | undefined;
-    }[] | undefined;
-}, {
-    node_type: string;
-    description?: string | undefined;
-    config?: Record<string, {
-        type?: string | undefined;
-        required?: boolean | undefined;
-        description?: string | undefined;
-    }> | undefined;
-    inputs?: {
-        name: string;
-        type?: string | undefined;
-        required?: boolean | undefined;
-        description?: string | undefined;
-    }[] | undefined;
-    outputs?: {
-        name: string;
-        type?: string | undefined;
-        description?: string | undefined;
-    }[] | undefined;
-}>;
+    }, z.core.$strip>>>;
+}, z.core.$strip>;
 export type NodeSpec = z.infer<typeof NodeSpecSchema>;
 /**
  * Parse a node-spec document (YAML/JSON) describing inputs/outputs for a `node_type`.

@@ -96,7 +96,7 @@ var NodeSpecInputSchema = NodeSpecIOSchema.extend({
 var NodeSpecSchema = import_zod.z.object({
   node_type: import_zod.z.string(),
   description: import_zod.z.string().optional(),
-  config: import_zod.z.record(NodeSpecFieldSchema).optional(),
+  config: import_zod.z.record(import_zod.z.string(), NodeSpecFieldSchema).optional(),
   inputs: import_zod.z.array(NodeSpecInputSchema).optional(),
   outputs: import_zod.z.array(NodeSpecIOSchema).optional()
 });

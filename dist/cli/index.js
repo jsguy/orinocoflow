@@ -76,7 +76,7 @@ var NodeSpecInputSchema = NodeSpecIOSchema.extend({
 var NodeSpecSchema = z.object({
   node_type: z.string(),
   description: z.string().optional(),
-  config: z.record(NodeSpecFieldSchema).optional(),
+  config: z.record(z.string(), NodeSpecFieldSchema).optional(),
   inputs: z.array(NodeSpecInputSchema).optional(),
   outputs: z.array(NodeSpecIOSchema).optional()
 });
@@ -88,6 +88,7 @@ var NodeNotFoundError = class extends Error {
     this.nodeId = nodeId;
     this.name = "NodeNotFoundError";
   }
+  nodeId;
 };
 var HandlerError = class extends Error {
   constructor(nodeId, cause) {
@@ -98,6 +99,7 @@ var HandlerError = class extends Error {
     this.name = "HandlerError";
     this.cause = cause;
   }
+  nodeId;
 };
 var NodeTimeoutError = class extends HandlerError {
   constructor(nodeId, timeoutMs) {
@@ -105,6 +107,7 @@ var NodeTimeoutError = class extends HandlerError {
     this.timeoutMs = timeoutMs;
     this.name = "NodeTimeoutError";
   }
+  timeoutMs;
 };
 var WorkflowCycleError = class extends Error {
   constructor(maxSteps) {
@@ -112,6 +115,7 @@ var WorkflowCycleError = class extends Error {
     this.maxSteps = maxSteps;
     this.name = "WorkflowCycleError";
   }
+  maxSteps;
 };
 var WorkflowAbortedError = class extends Error {
   constructor() {
@@ -131,6 +135,7 @@ var SubWorkflowNotFoundError = class extends Error {
     this.workflowId = workflowId;
     this.name = "SubWorkflowNotFoundError";
   }
+  workflowId;
 };
 var WorkflowConfigurationError = class extends Error {
   constructor(message) {
@@ -148,6 +153,9 @@ var ParallelBranchDidNotConvergeError = class extends Error {
     this.actualTerminal = actualTerminal;
     this.name = "ParallelBranchDidNotConvergeError";
   }
+  branchEntry;
+  expectedJoin;
+  actualTerminal;
 };
 
 // src/validate.ts

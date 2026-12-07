@@ -440,7 +440,7 @@ The `on_error` node reads `__error__` and continues like any other node. The key
 
 ## Development
 
-From a clone of this repo:
+From a clone of this repo (the dev tooling needs Node 22.12+):
 
 ```sh
 npm install
