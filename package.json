@@ -48,7 +48,8 @@
     },
     "./compile": {
       "types": "./dist/cli/compile.d.ts",
-      "import": "./dist/cli/compile.js"
+      "import": "./dist/cli/compile.js",
+      "require": "./dist/cli/compile.cjs"
     }
   },
   "scripts": {

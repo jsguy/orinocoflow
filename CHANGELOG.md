@@ -17,6 +17,9 @@
 - Upgraded `zod` to 4.x (fixes GHSA-mrhx-c7xc-m3w5) and `yaml` to 2.9. The exported Zod schemas (`WorkflowSchema`, `EdgeSchema`, …) are now Zod 4 schemas.
 - Dev tooling: `vitest` 5, `vite` 8, `tsup` 9, `tsx` 4.23, and `@types/node` 22 added so `npm run typecheck` passes. Running the test suite needs Node 22.12+; the published package still supports Node 18+.
 
+### Fixed
+- `require("orinocoflow/compile")` threw `ERR_PACKAGE_PATH_NOT_EXPORTED`: the `./compile` subpath exported only `import` and `types`, although `dist/cli/compile.cjs` ships in the tarball. The subpath now has a `require` condition.
+
 ## [0.3.2] - 2026-04-01
 ### Added
 - `enteredViaEdge` metadata on `SuspendedExecution` snapshots, mirroring the last `edge_taken` into an interrupt to simplify host integrations around retries and handoffs.
