@@ -6,7 +6,13 @@ import { parse as yamlParse } from "yaml";
 import { z } from "zod";
 var WorkflowNodeSchema = z.object({
   id: z.string(),
-  type: z.string()
+  type: z.string(),
+  /** Abort `ctx.signal` and fail the node with `NodeTimeoutError` after this many ms (per attempt). */
+  timeout_ms: z.number().int().positive().optional(),
+  /** Re-run a failed handler up to this many extra times before failing or routing to `on_error`. */
+  retries: z.number().int().nonnegative().optional(),
+  /** Node to route to when the handler fails (after retries). The error is recorded in `state.__error__`. */
+  on_error: z.string().optional()
 }).passthrough();
 var StandardEdgeSchema = z.object({
   from: z.string(),
@@ -65,7 +71,7 @@ var NodeSpecInputSchema = NodeSpecIOSchema.extend({
 var NodeSpecSchema = z.object({
   node_type: z.string(),
   description: z.string().optional(),
-  config: z.record(NodeSpecFieldSchema).optional(),
+  config: z.record(z.string(), NodeSpecFieldSchema).optional(),
   inputs: z.array(NodeSpecInputSchema).optional(),
   outputs: z.array(NodeSpecIOSchema).optional()
 });
@@ -137,6 +143,38 @@ function assertNoInterruptOrSubworkflow(workflow, nodeIds, context) {
     }
   }
 }
+var HANDLER_NODE_FIELDS = ["timeout_ms", "retries", "on_error"];
+function validateNodeFailureOptions(workflow, nodeIds, branchNodes, joinNodes) {
+  for (const n of workflow.nodes) {
+    if (n.type === "interrupt" || n.type === "sub_workflow") {
+      const field = HANDLER_NODE_FIELDS.find((f) => n[f] !== void 0);
+      if (field) {
+        throw new WorkflowConfigurationError(
+          `Node "${n.id}" (${n.type}) cannot set "${field}"; it applies to handler nodes only.`
+        );
+      }
+    }
+    if (n.on_error === void 0) continue;
+    if (!nodeIds.has(n.on_error)) {
+      throw new WorkflowConfigurationError(`Node "${n.id}" has on_error "${n.on_error}", which does not exist.`);
+    }
+    if (n.on_error === n.id) {
+      throw new WorkflowConfigurationError(
+        `Node "${n.id}" cannot route on_error to itself; use "retries" to re-run it.`
+      );
+    }
+    if (branchNodes.has(n.id)) {
+      throw new WorkflowConfigurationError(
+        `Node "${n.id}" is inside a parallel branch and cannot set on_error (the branch must reach its join).`
+      );
+    }
+    if (branchNodes.has(n.on_error) || joinNodes.has(n.on_error)) {
+      throw new WorkflowConfigurationError(
+        `Node "${n.id}" has on_error "${n.on_error}", which is inside a parallel region; route to a node outside it.`
+      );
+    }
+  }
+}
 function validateParallelWorkflow(workflow) {
   const nodeIds = new Set(workflow.nodes.map((n) => n.id));
   const byFrom = /* @__PURE__ */ new Map();
@@ -153,6 +191,7 @@ function validateParallelWorkflow(workflow) {
   }
   const parallelEdges = workflow.edges.filter((e) => e.type === "parallel");
   const joinUsedBy = /* @__PURE__ */ new Map();
+  const everyBranchNode = /* @__PURE__ */ new Set();
   for (const pe of parallelEdges) {
     if (joinUsedBy.has(pe.join)) {
       throw new WorkflowConfigurationError(
@@ -190,6 +229,7 @@ function validateParallelWorkflow(workflow) {
           );
         }
         allBranchNodes.add(id);
+        everyBranchNode.add(id);
       }
       branchChains.push(chain);
     }
@@ -208,6 +248,7 @@ function validateParallelWorkflow(workflow) {
       );
     }
   }
+  validateNodeFailureOptions(workflow, nodeIds, everyBranchNode, new Set(joinUsedBy.keys()));
 }
 
 // src/cli/compile.ts

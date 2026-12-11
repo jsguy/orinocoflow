@@ -6,6 +6,14 @@ export declare class HandlerError extends Error {
     readonly nodeId: string;
     constructor(nodeId: string, cause: unknown);
 }
+/**
+ * A node's handler ran longer than its `timeout_ms`. Extends {@link HandlerError}, so
+ * `instanceof HandlerError` checks and `on_error` routing treat it like any handler failure.
+ */
+export declare class NodeTimeoutError extends HandlerError {
+    readonly timeoutMs: number;
+    constructor(nodeId: string, timeoutMs: number);
+}
 export declare class WorkflowCycleError extends Error {
     readonly maxSteps: number;
     constructor(maxSteps: number);

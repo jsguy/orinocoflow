@@ -17,11 +17,12 @@
  */
 export { parse, parseNodeSpec } from "./schemas.js";
 export { runWorkflowStream, runWorkflow, resumeWorkflow } from "./execute.js";
-export type { RunOptions, ResumeOptions } from "./execute.js";
+export type { RunOptions, ResumeOptions, HandlerContext, NodeHandler } from "./execute.js";
 export { evaluateOperator, resolveNextNode, resolveOutgoing } from "./router.js";
 export {
   NodeNotFoundError,
   HandlerError,
+  NodeTimeoutError,
   WorkflowCycleError,
   WorkflowAbortedError,
   InvalidEdgeError,
@@ -36,6 +37,7 @@ export type {
   WorkflowNode,
   WorkflowState,
   WorkflowEvent,
+  NodeErrorInfo,
   Edge,
   StandardEdge,
   ConditionalEdge,
