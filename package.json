@@ -1,6 +1,6 @@
 {
   "name": "orinocoflow",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Minimalist TypeScript workflow engine for AI pipelines",
   "license": "MIT",
   "keywords": [
@@ -29,7 +29,7 @@
   "module": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "bin": {
-    "oflow": "./dist/cli/index.js"
+    "oflow": "dist/cli/index.js"
   },
   "files": [
     "dist",
@@ -50,7 +50,8 @@
       "types": "./dist/cli/compile.d.ts",
       "import": "./dist/cli/compile.js",
       "require": "./dist/cli/compile.cjs"
-    }
+    },
+    "./package.json": "./package.json"
   },
   "scripts": {
     "test": "vitest run",
