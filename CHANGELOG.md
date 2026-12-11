@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.4.1] - 2026-12-11
+### Fixed
+- `bin.oflow` no longer carries a leading `./` (`dist/cli/index.js` instead of `./dist/cli/index.js`). npm stripped it on publish and warned "npm auto-corrected some errors ... run npm pkg fix" on every publish.
+- `require("orinocoflow/package.json")` threw `ERR_PACKAGE_PATH_NOT_EXPORTED`. The `exports` map now includes `"./package.json": "./package.json"`, which some tooling reads to inspect the installed package.
+
+### Notes
+- The npm registry has a `0.3.3` (published 2026-03-31) that never existed in git as a tag and has no entry in this changelog.
+
 ## [0.4.0] - 2026-12-07
 ### Added
 - Handler context: handlers receive a third argument `ctx = { signal, runId, nodeId, attempt, emit }`. Two-argument handlers keep working.
